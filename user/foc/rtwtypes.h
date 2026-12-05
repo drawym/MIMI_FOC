@@ -1,11 +1,11 @@
 /*
  * File: rtwtypes.h
  *
- * Code generated for Simulink model 'currloop0'.
+ * Code generated for Simulink model 'FOC_Model'.
  *
- * Model version                  : 9.4
+ * Model version                  : 9.27
  * Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
- * C/C++ source code generated on : Sun Nov  1 22:50:05 2026
+ * C/C++ source code generated on : Thu Dec  3 22:46:32 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
