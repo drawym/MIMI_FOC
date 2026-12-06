@@ -1,28 +1,22 @@
 /**
   ******************************************************************************
   * @file    app_key_rtos.c
-  * @brief   按键模块的 RT-Thread 适配：扫描线程 + 监听器 + 事件泵
-  *          本文件是唯一直接使用 RTOS API 的地方；
-  *          检测/消抖/广播的核心在纯 C 的 app_key.c。
+  * @brief   按键模块 RT-Thread 适配：扫描线程 + 监听器 + 事件泵
   ******************************************************************************
   */
 
 #include <rtthread.h>
 #include "app_key_rtos.h"
 
-/* ---- 扫描线程参数（集中在这一处，移植时按需调整） ---------------------- */
-#define KEY_SCAN_THREAD_PRIO   20      /* 优先级：数字越大越低，main 线程通常为 10 */
-#define KEY_SCAN_THREAD_TICK   10      /* 时间片(tick) */
-#define KEY_SCAN_STACK_SIZE    512     /* 扫描线程栈(字节)：只扫描+广播，不做业务 */
-#define KEY_SCAN_PERIOD_MS     (1000U / FLEX_BTN_SCAN_FREQ_HZ)  /* 默认 20ms */
+#define KEY_SCAN_THREAD_PRIO   20
+#define KEY_SCAN_THREAD_TICK   10
+#define KEY_SCAN_STACK_SIZE    512
+#define KEY_SCAN_PERIOD_MS     (1000U / FLEX_BTN_SCAN_FREQ_HZ)   /* 20ms */
 
-static rt_thread_t s_scan_thread = RT_NULL;  /* 扫描线程句柄（动态创建，栈由 RT-Thread 堆分配） */
+static rt_thread_t s_scan_thread = RT_NULL;
 static uint8_t     s_started = 0u;
 
-/**
-  * @brief  扫描线程：固定周期调用纯 C 的 app_key_scan()
-  * @note   扫描到事件后，纯 C 核心会把事件广播给所有监听器。
-  */
+/* 扫描线程：固定周期扫描按键 */
 static void key_scan_entry(void *parameter)
 {
     (void)parameter;
@@ -34,9 +28,7 @@ static void key_scan_entry(void *parameter)
     }
 }
 
-/**
-  * @brief  全局初始化（对外 API）：纯 C 初始化 + 启动扫描线程
-  */
+/* 全局初始化：GPIO + 扫描线程 */
 void app_key_begin(void)
 {
     if (s_started != 0u)
@@ -44,10 +36,8 @@ void app_key_begin(void)
         return;
     }
 
-    app_key_init();   /* 纯 C：GPIO + 按键注册 */
+    app_key_init();
 
-    /* 动态创建：控制块和栈(KEY_SCAN_STACK_SIZE 字节)都从 RT-Thread 堆分配，
-     * 无需自己定义静态数组；失败返回 RT_NULL（一般是堆不够）。 */
     s_scan_thread = rt_thread_create("key_scan",
                                      key_scan_entry,
                                      RT_NULL,
@@ -61,9 +51,7 @@ void app_key_begin(void)
     }
 }
 
-/**
-  * @brief  纯 C 核心的事件到达通知钩子：释放该监听器的信号量
-  */
+/* 事件到达：释放监听器信号量 */
 static void watcher_notify(void *user)
 {
     app_key_watcher_t *w = (app_key_watcher_t *)user;
@@ -71,10 +59,7 @@ static void watcher_notify(void *user)
     rt_sem_release(&w->sem);
 }
 
-/**
-  * @brief  初始化监听器（对外 API）
-  * @note   清空回调表、初始化信号量、把该监听器加入纯 C 订阅名单。
-  */
+/* 初始化一个监听器 */
 void app_key_watcher_init(app_key_watcher_t *w)
 {
     if (w == RT_NULL)
@@ -87,9 +72,7 @@ void app_key_watcher_init(app_key_watcher_t *w)
     app_key_subscribe(&w->sub, watcher_notify, w);
 }
 
-/**
-  * @brief  注册"键+事件→回调"（对外 API）
-  */
+/* 注册"键+事件 -> 回调" */
 void app_key_on(app_key_watcher_t *w,
                 app_key_id_t key,
                 flex_button_event_t event,
@@ -114,10 +97,7 @@ void app_key_on(app_key_watcher_t *w,
     }
 }
 
-/**
-  * @brief  事件分发：执行监听器 w 上所有与 (key,event) 匹配的回调
-  * @note   支持通配（任意键/任意事件）；在调用 pump 的线程里执行。
-  */
+/* 分发事件到匹配的回调 */
 static void key_dispatch(app_key_watcher_t *w,
                          app_key_id_t key,
                          flex_button_event_t event)
@@ -141,10 +121,7 @@ static void key_dispatch(app_key_watcher_t *w,
     }
 }
 
-/**
-  * @brief  事件泵（对外 API）：取一个事件并执行匹配回调
-  * @param  w: 本线程的监听器；timeout: 阻塞/非阻塞（见头文件说明）。
-  */
+/* 事件泵：取一个事件并执行回调 */
 void app_key_pump(app_key_watcher_t *w, rt_int32_t timeout)
 {
     app_key_id_t        key;

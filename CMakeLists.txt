@@ -66,25 +66,14 @@ set(SOURCES
     user/src/at32f435_437_clock.c
     user/src/tmr1_pwm.c
     user/src/curr_adc.c
-    user/src/usart_log.c
-    user/src/foc_scope.c
-    user/src/vf_start.c
     user/src/iic.c
     user/src/as5600.c
     user/src/app_key.c
     user/src/app_key_rtos.c
     user/src/foc_speed.c
     user/key/flexible_button.c
-    # --- Simulink 生成代码：速度环 + 电流环（FOC_Model）---
-    # 注意：FOC_Model.c / currloop0.c / VF.c 都定义了 rtU/rtY/rtDW 等全局符号，
-    #       三者【只能编译一个】，否则链接期 multiple definition。
-    #       currloop0 已由 FOC_Model 取代（多了速度环 + 编码器接口），
-    #       旧文件保留在磁盘上做参考，不再参与编译。
+    # --- Simulink 生成代码：速度环 + 电流环 ---
     user/foc/FOC_Model.c
-    # user/foc/currloop0.c
-    # user/foc/currloop0_data.c
-    # user/foc/VF/VF.c
-    # user/foc/VF/VF_data.c
 )
 
 # 6️⃣ 编译选项：Cortex-M4 + 硬件 FPU
