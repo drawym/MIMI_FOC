@@ -66,8 +66,7 @@ set(SOURCES
     user/src/at32f435_437_clock.c
     user/src/tmr1_pwm.c
     user/src/curr_adc.c
-    user/src/iic.c
-    user/src/as5600.c
+    user/src/angle_adc.c
     user/src/app_key.c
     user/src/app_key_rtos.c
     user/src/foc_speed.c

@@ -3,13 +3,13 @@
   * @file    foc_speed.c
   * @brief   FOC_Model（速度环 + 电流环）的硬件胶水层
   *
-  * 负责四件事：喂电流/角度/转速、编码器零位标定、调模型 step、写三相 CCR。
+  * 负责四件事：喂电流/角度/转速、角度零位标定、调模型 step、写三相 CCR。
   ******************************************************************************
   */
 
 #include "foc_speed.h"
 #include "FOC_Model.h"
-#include "as5600.h"
+#include "angle_adc.h"
 #include "tmr1_pwm.h"
 
 #include <math.h>
@@ -94,7 +94,7 @@ static void calib_step(void)
         s_cal_raw++;
         if (s_cal_raw > CAL_ALIGN_SKIP)
         {
-            thm       = as5600_get_theta_e_raw();
+            thm       = angle_adc_get_theta_e_raw();
             s_cal_cs += cosf(thm);
             s_cal_sn += sinf(thm);
             s_cal_n++;
@@ -103,7 +103,7 @@ static void calib_step(void)
     }
     else if ((st == (uint8_t)MS_IF_RUN) && (s_cal_n > 0U) && (s_cal_if < CAL_IF_SAMPLES))
     {
-        thm = as5600_get_theta_e_raw();
+        thm = angle_adc_get_theta_e_raw();
         if (s_cal_have != 0U)
         {
             s_dir_sum += wrap_pi(thm - s_cal_prev);
@@ -117,8 +117,8 @@ static void calib_step(void)
             float dir         = (s_dir_sum < 0.0f) ? -1.0f : 1.0f;
             float align_angle = atan2f(s_cal_sn, s_cal_cs);
 
-            as5600_set_elec_dir(dir);
-            as5600_set_elec_offset(-dir * align_angle + ENC_OFFSET_EXTRA_DEG * 0.01745329f);
+            angle_adc_set_elec_dir(dir);
+            angle_adc_set_elec_offset(-dir * align_angle + ENC_OFFSET_EXTRA_DEG * 0.01745329f);
             s_cal_done = 1U;
         }
     }
@@ -149,7 +149,7 @@ void foc_speed_init(void)
     rtDW.DiscreteTimeIntegrator1_DSTATE = 0.0;
 
     calib_reset();
-    as5600_speed_reset();       /* 测速基准清零，重启后不会带上一轮的残留 */
+    angle_adc_speed_reset();       /* 测速基准清零，重启后不会带上一轮的残留 */
 
     rtU.ia            = 0.0f;
     rtU.ib            = 0.0f;
@@ -180,8 +180,8 @@ void foc_speed_step(int16_t iu_ma, int16_t iv_ma, int16_t iw_ma)
     rtU.v_bus       = V_BUS_VOLT;
     rtU.Motor_OnOff = 1.0f;
 
-    rtU.Encoder_Theta = as5600_get_theta_e();
-    rtU.SpeedFd_in    = as5600_get_speed_rpm();
+    rtU.Encoder_Theta = angle_adc_get_theta_e();
+    rtU.SpeedFd_in    = angle_adc_get_speed_rpm();
 
     FOC_Model_step();
 

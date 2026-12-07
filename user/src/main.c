@@ -1,7 +1,7 @@
 #include <rtthread.h>
 #include "tmr1_pwm.h"
 #include "curr_adc.h"
-#include "as5600.h"
+#include "angle_adc.h"
 #include "app_key_rtos.h"
 #include "foc_speed.h"
 
@@ -18,9 +18,11 @@ static void motor_stop_output(void)
     tmr1_pwm_set_ccr(TMR1_CH_W, CCR_50);
 }
 
-/* 10kHz 控制中断：按相电流跑一次 FOC */
+/* 10kHz 控制中断：先更新角度，再按相电流跑一次 FOC */
 static void foc_step(void)
 {
+    angle_adc_step();                       /* 读 PA0、推进标定、更新角度与转速 */
+
     if (s_motor_run == 0U)
     {
         return;
@@ -71,37 +73,31 @@ static void thread_key_entry(void *parameter)
     }
 }
 
-/* 编码器线程：1ms 读一次角度并更新转速 */
-static void thread_enc_entry(void *parameter)
-{
-    (void)parameter;
-
-    while (1)
-    {
-        as5600_update();
-        rt_thread_mdelay(1);
-    }
-}
-
 int main(void)
 {
     rt_thread_t tid;
 
+    rt_kprintf("[INIT] main enter\n");
+
     tmr1_pwm_init();            /* 10kHz 三相互补 PWM，初始 50% 零矢量 */
-    curr_adc_init();            /* 三相电流：TMR1_CH4 触发 ADC 注入组 */
-    foc_speed_init();           /* 模型状态机与积分器清零 */
+    rt_kprintf("[INIT] pwm ok\n");
+
+    curr_adc_init();            /* ADC1 注入组：U/V/W 三相电流 */
+    rt_kprintf("[INIT] curr adc ok\n");
+
+    rt_kprintf("[INIT] curr cal=%d\n", (int)curr_adc_calibrate());
+
+    angle_adc_init();           /* ADC2 连续转换：PA0 角度模拟量 */
+    rt_kprintf("[INIT] angle adc ok\n");
+
     curr_adc_set_done_callback(foc_step);
 
-    curr_adc_calibrate();       /* 电机静止时标定电流零点 */
+    angle_adc_calibrate();      /* 强拖 1.2 圈，量出角度输出的真实电压量程 */
+    rt_kprintf("[INIT] angle cal done\n");
+
+    foc_speed_init();           /* 模型状态机与积分器清零 */
 
     app_key_begin();
-    as5600_init();
-
-    tid = rt_thread_create("Enc", thread_enc_entry, RT_NULL, 1024, 8, 10);
-    if (tid != RT_NULL)
-    {
-        rt_thread_startup(tid);
-    }
 
     tid = rt_thread_create("Key", thread_key_entry, RT_NULL, 1024, 10, 10);
     if (tid != RT_NULL)
@@ -109,8 +105,10 @@ int main(void)
         rt_thread_startup(tid);
     }
 
+    rt_kprintf("[INIT] all done, KEY1=start\n");
+
     while (1)
     {
-        rt_thread_mdelay(1000);
+        rt_thread_mdelay(100);
     }
 }

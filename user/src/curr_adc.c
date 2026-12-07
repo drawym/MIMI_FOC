@@ -4,6 +4,7 @@
   * @brief   三相电流采样（ADC1 注入组，TMR1_CH4 硬件触发）
   *
   * 采样时刻在 PWM 周期中点（零矢量中心），转换完成后进 ADC1_2_3 中断读数据。
+  * 注入组固定 3 通道，不要再改长度：序列映射跟着长度变，中断可能不再触发。
   ******************************************************************************
   */
 
@@ -88,12 +89,30 @@ void curr_adc_init(void)
                                      ADC_PREEMPT_TRIG_EDGE_NONE);
 
   adc_enable(CURR_ADC, TRUE);
-  while(adc_flag_get(CURR_ADC, ADC_RDY_FLAG) == RESET);
+  {
+    uint32_t wait = 1000000UL;
+    while((adc_flag_get(CURR_ADC, ADC_RDY_FLAG) == RESET) && (wait > 0UL))
+    {
+      wait--;
+    }
+  }
 
   adc_calibration_init(CURR_ADC);
-  while(adc_calibration_init_status_get(CURR_ADC));
+  {
+    uint32_t wait = 1000000UL;
+    while(adc_calibration_init_status_get(CURR_ADC) && (wait > 0UL))
+    {
+      wait--;
+    }
+  }
   adc_calibration_start(CURR_ADC);
-  while(adc_calibration_status_get(CURR_ADC));
+  {
+    uint32_t wait = 1000000UL;
+    while(adc_calibration_status_get(CURR_ADC) && (wait > 0UL))
+    {
+      wait--;
+    }
+  }
 
   /* 打开 TMR1_CH4 上升沿触发（PWM 周期中点） */
   adc_preempt_conversion_trigger_set(CURR_ADC,
