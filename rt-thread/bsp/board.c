@@ -52,6 +52,9 @@ void SysTick_Handler(void)
  */
 void rt_hw_board_init(void)
 {
+    /* 先把 RTT 控制块建起来，后面的 rt_kprintf 才有输出通道 */
+    SEGGER_RTT_Init();
+
     system_clock_config();      // 配置系统时钟
 
     /* 配置SysTick为RT-Thread系统节拍 */
@@ -81,8 +84,8 @@ void rt_hw_board_init(void)
 
 static int uart_init(void)
 {
-    /* 初始化SEGGER RTT（板级初始化阶段尽早建立 RTT 控制块，供 J-Link RTT Viewer 识别） */
-    SEGGER_RTT_Init();
+    /* RTT 已在 rt_hw_board_init() 开头初始化，这里绝不能再调 SEGGER_RTT_Init()：
+     * 它会把写指针复位，刚打印的 [BOOT] 那几行会被整段清掉。 */
     return 0;
 }
 INIT_BOARD_EXPORT(uart_init);

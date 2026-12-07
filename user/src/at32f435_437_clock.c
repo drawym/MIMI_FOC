@@ -25,6 +25,15 @@
 /* includes ------------------------------------------------------------------*/
 #include "at32f435_437_clock.h"
 
+/* 外部晶振等待的最大重试轮数：库函数单轮约 6ms，50 轮约 300ms */
+#define HEXT_RETRY_MAX        50U
+/* PLL 稳定 / 时钟切换的等待上限（8MHz 下约 50ms，实际只需要几十微秒） */
+#define PLL_STABLE_WAIT_MAX   100000U
+
+/* 时钟初始化异常标志：此时 RTT 可能还没初始化，先记录下来由 main 打印 */
+volatile uint8_t g_clock_hext_fail = 0U;    /* 1=外部晶振未起振，已退回 HICK */
+volatile uint8_t g_clock_pll_fail  = 0U;    /* 1=PLL 未锁定 */
+
 /**
   * @brief  system clock config program
   * @note   the system clock is configured as follow:
@@ -46,6 +55,9 @@
   */
 void system_clock_config(void)
 {
+  uint32_t             wait;
+  crm_pll_clock_source_type pll_src;
+
   /* reset crm */
   crm_reset();
 
@@ -60,9 +72,23 @@ void system_clock_config(void)
 
   crm_clock_source_enable(CRM_CLOCK_SOURCE_HEXT, TRUE);
 
-  /* wait till hext is ready */
-  while(crm_hext_stable_wait() == ERROR)
+  /* 等待外部晶振起振：库函数单轮等 0x3000 次（约 6ms），这里最多重试 HEXT_RETRY_MAX 轮。
+   * 原来这里是没有上限的 while，晶振起振慢就会无限重试，表现成"上电很久才有反应"。 */
+  wait = HEXT_RETRY_MAX;
+  while((crm_hext_stable_wait() == ERROR) && (wait > 0U))
   {
+    wait--;
+  }
+
+  if(wait == 0U)
+  {
+    /* 晶振没起来：退回内部 HICK（同样 8MHz，PLL 参数不用改），保证系统仍能启动 */
+    g_clock_hext_fail = 1U;
+    pll_src = CRM_PLL_SOURCE_HICK;
+  }
+  else
+  {
+    pll_src = CRM_PLL_SOURCE_HEXT;
   }
 
   /* config pll clock resource
@@ -81,14 +107,21 @@ void system_clock_config(void)
 
   if pll clock source selects hext with other frequency values, or configure pll to other
   frequency values, please use the at32 new clock  configuration tool for configuration.  */
-  crm_pll_config(CRM_PLL_SOURCE_HEXT, 144, 1, CRM_PLL_FR_4);
+  crm_pll_config(pll_src, 144, 1, CRM_PLL_FR_4);
 
   /* enable pll */
   crm_clock_source_enable(CRM_CLOCK_SOURCE_PLL, TRUE);
 
-  /* wait till pll is ready */
-  while(crm_flag_get(CRM_PLL_STABLE_FLAG) != SET)
+  /* wait till pll is ready（加超时，绝不无限等待） */
+  wait = PLL_STABLE_WAIT_MAX;
+  while((crm_flag_get(CRM_PLL_STABLE_FLAG) != SET) && (wait > 0U))
   {
+    wait--;
+  }
+
+  if(wait == 0U)
+  {
+    g_clock_pll_fail = 1U;
   }
 
   /* config ahbclk */
@@ -106,9 +139,11 @@ void system_clock_config(void)
   /* select pll as system clock source */
   crm_sysclk_switch(CRM_SCLK_PLL);
 
-  /* wait till pll is used as system clock source */
-  while(crm_sysclk_switch_status_get() != CRM_SCLK_PLL)
+  /* wait till pll is used as system clock source（加超时） */
+  wait = PLL_STABLE_WAIT_MAX;
+  while((crm_sysclk_switch_status_get() != CRM_SCLK_PLL) && (wait > 0U))
   {
+    wait--;
   }
 
   /* disable auto step mode */

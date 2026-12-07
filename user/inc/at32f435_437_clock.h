@@ -36,6 +36,10 @@ extern "C" {
 /* exported functions ------------------------------------------------------- */
 void system_clock_config(void);
 
+/* 时钟初始化异常标志（1=异常），供 main 上电打印 */
+extern volatile uint8_t g_clock_hext_fail;
+extern volatile uint8_t g_clock_pll_fail;
+
 #ifdef __cplusplus
 }
 #endif
