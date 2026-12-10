@@ -75,3 +75,5 @@
 268	1804	8186218228210127	CMakeFiles/at32_app.elf.dir/user/src/foc_speed.c.obj	b78d08f66242e6f3
 284	1810	8186218228375040	CMakeFiles/at32_app.elf.dir/user/foc/FOC_Model.c.obj	709c78077e7029e
 1810	2963	8186218243622764	at32_app.elf	76d9d62f87b52dc7
+2	56	8186219689935281	D:/100W/MY_PRO/MIMI-FOC/build/CMakeFiles/cmake.verify_globs	d9c9136723c473d7
+9	41	8186220107232593	D:/100W/MY_PRO/MIMI-FOC/build/CMakeFiles/cmake.verify_globs	d9c9136723c473d7

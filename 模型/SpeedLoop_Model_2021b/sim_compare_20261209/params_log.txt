@@ -1,0 +1,16 @@
+=== BEFORE ===
+DD Rs = 2.55
+DD L = 0.0009
+DD Pn = 7
+DD Ke = 4.54
+DD Udc = 12
+DD CurrKp = 0.688
+DD CurrKi = 2040
+DD spd_kp = 0.00026
+DD spd_ki = 0.00208
+PMSM KConstText=Back-emf constant (Ke):
+PMSM lambda_pm_calc=0.0049482
+PMSM Ldq=[0.0017      0.0017]
+Align id=1
+IF iq=0.3
+spd will come from DD
