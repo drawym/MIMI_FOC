@@ -1,9 +1,13 @@
 /**
   ******************************************************************************
   * @file    foc_speed.c
-  * @brief   FOC_Model（速度环 + 电流环）的硬件胶水层
+  * @brief   FOC_Model（速度环 + 电流环）与硬件之间的胶水层
   *
-  * 负责四件事：喂电流/角度/转速、角度零位标定、调模型 step、写三相 CCR。
+  * 只做三件事：把硬件采到的电流/角度/转速喂进模型、跑一拍模型、
+  * 把模型的占空比输出写进三路 CCR。
+  *
+  * 这是唯一直接调用 FOC_Model 接口的文件。以后重新从 Simulink 生成代码，
+  * 只要这里的端口名/结构体名对得上，其它模块一行都不用动。
   ******************************************************************************
   */
 
@@ -12,7 +16,9 @@
 #include "angle_adc.h"
 #include "tmr1_pwm.h"
 
-#include <math.h>
+#if (FOC_CAL_PRINT != 0)
+#include <rtthread.h>
+#endif
 
 #define V_BUS_VOLT          12.0f     /* 母线电压 V */
 #define MA_TO_A             0.001f    /* mA -> A */
@@ -22,33 +28,28 @@
 #define MS_ALIGN            2.0f
 #define MS_IF_RUN           3.0f
 
-/* 零位标定：Align 段跳过前 150 拍（转子还在摆），I/f 段累计 2000 拍定方向 */
-#define CAL_ALIGN_SKIP      150U
-#define CAL_IF_SAMPLES      2000U
+#if (FOC_CAL_PRINT != 0)
+static uint8_t  s_print_done = 0U;    /* 已经打印过离开 Align 时的标定提示 */
+static float    s_align_thm  = 0.0f;  /* Align 段最后一拍的实测电角度 rad */
 
-/* 极性补偿：标定后闭环反转或没力时改成 180.0f */
-#define ENC_OFFSET_EXTRA_DEG  0.0f
+#define CAL_ALIGN_PRINT_TICKS  1000U  /* Align 段每隔多少拍打印一次零偏：1000 x 100us = 100ms */
+static uint16_t s_align_print_cnt = 0U;
 
-static float    s_cal_cs;      /* Align 段 Σcos(θm) */
-static float    s_cal_sn;      /* Align 段 Σsin(θm) */
-static uint16_t s_cal_n;       /* Align 段有效样本数 */
-static uint16_t s_cal_raw;     /* Align 段总拍数 */
-static float    s_cal_prev;    /* 上一拍 θm */
-static uint8_t  s_cal_have;    /* θm 基准是否已建立 */
-static float    s_dir_sum;     /* I/f 段 ΣΔθm */
-static uint16_t s_cal_if;      /* I/f 段已累计拍数 */
-static uint8_t  s_cal_done;    /* 标定完成 */
-
-/* 把角度折到 [-pi, pi] */
-static float wrap_pi(float x)
+/* 把弧度按 "整数.三位小数" 打印（rt_kprintf 不支持 %f），如 -4.102 */
+static void cal_print_rad(float rad)
 {
-    const float pi = 3.14159265f;
+    int32_t mrad = (int32_t)(rad * 1000.0f);   /* 截断到 mrad，与旧 [CAL] 打印一致 */
 
-    while (x >  pi) { x -= 2.0f * pi; }
-    while (x < -pi) { x += 2.0f * pi; }
-
-    return x;
+    if (mrad < 0)
+    {
+        rt_kprintf("-%d.%03d", (int)(-mrad / 1000), (int)(-mrad % 1000));
+    }
+    else
+    {
+        rt_kprintf("%d.%03d", (int)(mrad / 1000), (int)(mrad % 1000));
+    }
 }
+#endif
 
 /* 模型比较值 -> CCR：钳到 0~ARR，防止负值被强转成满占空比 */
 static uint16_t ccr_from_model(float v)
@@ -65,66 +66,7 @@ static uint16_t ccr_from_model(float v)
     return (uint16_t)v;
 }
 
-static void calib_reset(void)
-{
-    s_cal_cs   = 0.0f;
-    s_cal_sn   = 0.0f;
-    s_cal_n    = 0U;
-    s_cal_raw  = 0U;
-    s_cal_prev = 0.0f;
-    s_cal_have = 0U;
-    s_dir_sum  = 0.0f;
-    s_cal_if   = 0U;
-    s_cal_done = 0U;
-}
-
-/* 编码器零位/方向标定：Align 段取 θm 平均，I/f 段看增量符号定方向 */
-static void calib_step(void)
-{
-    float thm;
-    uint8_t st = (uint8_t)Motor_state;
-
-    if (s_cal_done != 0U)
-    {
-        return;
-    }
-
-    if (st == (uint8_t)MS_ALIGN)
-    {
-        s_cal_raw++;
-        if (s_cal_raw > CAL_ALIGN_SKIP)
-        {
-            thm       = angle_adc_get_theta_e_raw();
-            s_cal_cs += cosf(thm);
-            s_cal_sn += sinf(thm);
-            s_cal_n++;
-        }
-        s_cal_have = 0U;
-    }
-    else if ((st == (uint8_t)MS_IF_RUN) && (s_cal_n > 0U) && (s_cal_if < CAL_IF_SAMPLES))
-    {
-        thm = angle_adc_get_theta_e_raw();
-        if (s_cal_have != 0U)
-        {
-            s_dir_sum += wrap_pi(thm - s_cal_prev);
-        }
-        s_cal_prev = thm;
-        s_cal_have = 1U;
-
-        s_cal_if++;
-        if (s_cal_if >= CAL_IF_SAMPLES)
-        {
-            float dir         = (s_dir_sum < 0.0f) ? -1.0f : 1.0f;
-            float align_angle = atan2f(s_cal_sn, s_cal_cs);
-
-            angle_adc_set_elec_dir(dir);
-            angle_adc_set_elec_offset(-dir * align_angle + ENC_OFFSET_EXTRA_DEG * 0.01745329f);
-            s_cal_done = 1U;
-        }
-    }
-}
-
-/* 初始化：清模型状态机、积分器、标定累计器 */
+/* 初始化：清模型状态机、积分器，喂静态输入 */
 void foc_speed_init(void)
 {
     FOC_Model_initialize();
@@ -148,7 +90,6 @@ void foc_speed_init(void)
     rtDW.DiscreteTimeIntegrator_DSTATE  = 0.0;
     rtDW.DiscreteTimeIntegrator1_DSTATE = 0.0;
 
-    calib_reset();
     angle_adc_speed_reset();       /* 测速基准清零，重启后不会带上一轮的残留 */
 
     rtU.ia            = 0.0f;
@@ -159,9 +100,15 @@ void foc_speed_init(void)
     rtU.SpeedRef      = 0.0f;
     rtU.Encoder_Theta = 0.0f;
     rtU.SpeedFd_in    = 0.0f;
+
+#if (FOC_CAL_PRINT != 0)
+    s_print_done = 0U;
+    s_align_thm  = 0.0f;
+    s_align_print_cnt = 0U;
+#endif
 }
 
-/* 启动：置使能，模型自己走 Align(0.3s) -> I/f(1.7s) -> 闭环 */
+/* 启动：置使能，模型自己走 Align(3s) -> I/f(1.7s) -> 闭环 */
 void foc_speed_start(float target_rpm)
 {
     foc_speed_init();
@@ -170,7 +117,7 @@ void foc_speed_start(float target_rpm)
     rtU.Motor_OnOff = 1.0f;
 }
 
-/* 10kHz 步进：喂物理量 -> 跑模型 -> 标定 -> 写 CCR */
+/* 10kHz 步进：喂物理量 -> 跑模型 -> 写 CCR */
 void foc_speed_step(int16_t iu_ma, int16_t iv_ma, int16_t iw_ma)
 {
     rtU.ia = (float)iu_ma * MA_TO_A;
@@ -185,7 +132,46 @@ void foc_speed_step(int16_t iu_ma, int16_t iv_ma, int16_t iw_ma)
 
     FOC_Model_step();
 
-    calib_step();
+#if (FOC_CAL_PRINT != 0)
+    /* 标定辅助：Align 段一路记录"不带方向和零偏"的实测电角度，离开 Align 的那一拍打印一次。
+     * Align 段模型把矢量锁在电角度 0，所以 DIR=+1 时 OFFSET = -thm，DIR=-1 时 OFFSET = +thm。
+     * 打印单位 mrad，填宏 ANGLE_ELEC_OFFSET_RAD（rad）前要 ÷1000。 */
+    if (Motor_state < MS_IF_RUN)
+    {
+        s_align_thm = angle_adc_get_theta_e_raw();
+    }
+
+    /* Align(定位)段内：每 100ms 打印一次当前电角度零偏（不带方向和零偏的实测电角度） */
+    if (Motor_state == MS_ALIGN)
+    {
+        if (s_align_print_cnt == 0U)
+        {
+            float thm = angle_adc_get_theta_e_raw();
+
+            rt_kprintf("[ALIGN] thm=%dmrad (", (int)(thm * 1000.0f));
+            cal_print_rad(thm);
+            rt_kprintf("rad) | OFFSET: DIR=+1 -> %dmrad (", (int)(-thm * 1000.0f));
+            cal_print_rad(-thm);
+            rt_kprintf("rad) | DIR=-1 -> %dmrad (", (int)(thm * 1000.0f));
+            cal_print_rad(thm);
+            rt_kprintf("rad)\n");
+        }
+
+        s_align_print_cnt++;
+        if (s_align_print_cnt >= CAL_ALIGN_PRINT_TICKS)
+        {
+            s_align_print_cnt = 0U;
+        }
+    }
+    if ((Motor_state >= MS_IF_RUN) && (s_print_done == 0U))
+    {
+        s_print_done = 1U;
+        rt_kprintf("[CAL] thm=%dmrad | DIR=+1 -> OFFSET=%dmrad | DIR=-1 -> OFFSET=%dmrad\n",
+                   (int)( s_align_thm * 1000.0f),
+                   (int)(-s_align_thm * 1000.0f),
+                   (int)( s_align_thm * 1000.0f));
+    }
+#endif
 
     tmr1_pwm_set_ccr(TMR1_CH_U, ccr_from_model(rtY.tABC[0]));
     tmr1_pwm_set_ccr(TMR1_CH_V, ccr_from_model(rtY.tABC[1]));

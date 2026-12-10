@@ -24,29 +24,21 @@
 #define ANGLE_ADC_SAMPLETIME ADC_SAMPLETIME_24_5
 
 static float    s_raw         = 0.0f;    /* 最近一次码值（不做滤波） */
-static float    s_elec_offset = ANGLE_ELEC_OFFSET;  /* 电角度零偏 rad */
-static float    s_elec_dir    = ANGLE_ELEC_DIR;     /* 电角度方向 +1/-1 */
 static float    s_speed_rpm   = 0.0f;    /* 滤波后的机械转速 rpm */
 
 static float    s_ring_raw[ANGLE_SPD_TAPS];   /* 测速滑窗内的码值样本 */
-static uint32_t s_ring_tick[ANGLE_SPD_TAPS];  /* 对应样本的拍号 */
-static uint8_t  s_ring_idx  = 0U;             /* 下一个写入位置 */
+static uint8_t  s_ring_idx  = 0U;             /* 下一个写入位置（即窗口里最老的样本） */
 static uint8_t  s_ring_fill = 0U;             /* 已填充样本数 */
 static uint8_t  s_sub_cnt   = 0U;             /* 1ms 分频计数 */
-static uint32_t s_foc_tick  = 0U;             /* 100us 拍号 */
 
-/* 码值 → 一圈内比例 0~1，跨零处自然折回 */
+/* 码值 → 一圈内比例 0~1。12 位码值 0~4095，只有 4095 时比例等于 1，折回 0 */
 static float angle_fraction(void)
 {
   float frac = s_raw / ANGLE_ADC_FULL_SCALE;
 
-  while (frac >= 1.0f)
+  if (frac >= 1.0f)
   {
-    frac -= 1.0f;
-  }
-  while (frac < 0.0f)
-  {
-    frac += 1.0f;
+    frac = 0.0f;
   }
 
   return frac;
@@ -126,8 +118,7 @@ void angle_adc_speed_reset(void)
 
   for (i = 0U; i < ANGLE_SPD_TAPS; i++)
   {
-    s_ring_raw[i]  = s_raw;
-    s_ring_tick[i] = s_foc_tick;
+    s_ring_raw[i] = s_raw;
   }
 
   s_ring_idx  = 0U;
@@ -140,8 +131,6 @@ void angle_adc_speed_reset(void)
 static void angle_speed_step(void)
 {
   float    old_raw;   /* 滑窗最老样本的码值 */
-  uint32_t old_tick;  /* 该样本的拍号 */
-  uint32_t n;         /* 两次样本相隔的拍数 */
   float    df;        /* 相隔的圈数（跨零已折回） */
   float    rpm;       /* 本次算出的转速 */
 
@@ -150,14 +139,8 @@ static void angle_speed_step(void)
     return;                                 /* 窗口没填满，先不给速度 */
   }
 
-  old_raw  = s_ring_raw[s_ring_idx];
-  old_tick = s_ring_tick[s_ring_idx];
-
-  n = s_foc_tick - old_tick;
-  if (n == 0U)
-  {
-    return;
-  }
+  /* 最老样本是 ANGLE_SPD_TAPS 个 1ms 之前存的，固定相隔 10 个样本 × 10 拍 = 100 拍 */
+  old_raw = s_ring_raw[s_ring_idx];
 
   /* 归一化成圈数；跨零时差值超过半圈就折回 */
   df = (s_raw - old_raw) / ANGLE_ADC_FULL_SCALE;
@@ -170,7 +153,8 @@ static void angle_speed_step(void)
     df += 1.0f;
   }
 
-  rpm = s_elec_dir * df * 60.0f / ((float)n * ANGLE_FOC_DT);
+  rpm = ANGLE_ELEC_DIR * df * 60.0f
+      / ((float)(ANGLE_SPD_TAPS * ANGLE_SPD_OUT_TICKS) * ANGLE_FOC_DT);
 
   s_speed_rpm += (rpm - s_speed_rpm) * ANGLE_SPD_LPF;
 }
@@ -187,8 +171,7 @@ void angle_adc_step(void)
 
     angle_speed_step();                 /* 先用最老样本和当前值差分 */
 
-    s_ring_raw[s_ring_idx]  = s_raw;    /* 再覆盖最老样本，窗口整体前移 1ms */
-    s_ring_tick[s_ring_idx] = s_foc_tick;
+    s_ring_raw[s_ring_idx] = s_raw;     /* 再覆盖最老样本，窗口整体前移 1ms */
 
     s_ring_idx++;
     if (s_ring_idx >= ANGLE_SPD_TAPS)
@@ -200,8 +183,6 @@ void angle_adc_step(void)
       s_ring_fill++;
     }
   }
-
-  s_foc_tick++;
 }
 
 /* FOC 用电角度 0~2pi（含零偏与方向） */
@@ -209,8 +190,8 @@ float angle_adc_get_theta_e(void)
 {
   float theta;
 
-  theta = angle_fraction() * TWO_PI * (float)ANGLE_POLE_PAIRS * s_elec_dir
-        + s_elec_offset;
+  theta = angle_fraction() * TWO_PI * (float)ANGLE_POLE_PAIRS * ANGLE_ELEC_DIR
+        + ANGLE_ELEC_OFFSET_RAD;
 
   while (theta >= TWO_PI)
   {
@@ -243,16 +224,4 @@ float angle_adc_get_theta_e_raw(void)
 float angle_adc_get_speed_rpm(void)
 {
   return s_speed_rpm;
-}
-
-/* 写入电角度零偏 */
-void angle_adc_set_elec_offset(float offset_rad)
-{
-  s_elec_offset = offset_rad;
-}
-
-/* 写入电角度方向（+1/-1） */
-void angle_adc_set_elec_dir(float dir)
-{
-  s_elec_dir = (dir < 0.0f) ? -1.0f : 1.0f;
 }
