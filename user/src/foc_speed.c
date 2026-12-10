@@ -113,7 +113,7 @@ void foc_speed_init(void)
 #endif
 }
 
-/* 启动：置使能，模型自己走 Align(0.5s) -> I/f(2.2s) -> 闭环 */
+/* 启动：置使能，模型自己走 Align(0.8s) -> I/f(3.0s) -> 闭环 */
 void foc_speed_start(float target_rpm)
 {
     foc_speed_init();

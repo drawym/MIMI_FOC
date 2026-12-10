@@ -90,7 +90,7 @@ fprintf('SUMMARY n_pre=%.1f n_peak_0.5s=%.1f n_late=%.1f\n', ...
     mean(wencf(pre)), max(wencf(post)), mean(wencf(late)));
 fprintf('iqref pre=%.3f post10ms=%.3f |iq|peak=%.3f\n', ...
     mean(iqrf(pre)), mean(iqrf(t>=tsw & t<=tsw+0.01)), max(abs(iqrf(post))));
-pass = (max(wencf(post)) < 120) && (abs(mean(wencf(late)) - 60) < 15);
+pass = (max(wencf(post)) < 80) && (abs(mean(wencf(late)) - 12) < 5);
 fprintf('PASS=%d\n', pass);
 
 % 拆探针

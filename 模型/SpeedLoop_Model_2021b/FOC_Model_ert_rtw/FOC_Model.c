@@ -3,9 +3,9 @@
  *
  * Code generated for Simulink model 'FOC_Model'.
  *
- * Model version                  : 9.36
+ * Model version                  : 9.38
  * Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
- * C/C++ source code generated on : Fri Dec 11 00:03:11 2026
+ * C/C++ source code generated on : Fri Dec 11 00:16:13 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -439,7 +439,7 @@ void FOC_Model_step(void)
   } else {
     switch (rtDW.is_c3_FOC_Model) {
      case IN_AlignStage:
-      if (rtDW.temporalCounter_i1 >= 5000) {
+      if (rtDW.temporalCounter_i1 >= 8000) {
         rtDW.temporalCounter_i1 = 0U;
         rtDW.is_c3_FOC_Model = IN_RunStage;
       } else if (rtU.Motor_OnOff == 0.0F) {
@@ -463,7 +463,7 @@ void FOC_Model_step(void)
      case IN_RunStage:
       if (rtU.Motor_OnOff == 0.0F) {
         rtDW.is_c3_FOC_Model = IN_IDLE;
-      } else if (rtDW.temporalCounter_i1 >= 22000) {
+      } else if (rtDW.temporalCounter_i1 >= 30000) {
         rtDW.is_c3_FOC_Model = IN_RunStage1;
       } else {
         Motor_state = 3.0F;
@@ -538,7 +538,7 @@ void FOC_Model_step(void)
      *  Constant: '<S9>/Constant2'
      *  SignalConversion generated from: '<S9>/id_ref'
      */
-    rtDW.Merge2 = 0.5F;
+    rtDW.Merge2 = 1.0F;
 
     /* End of Outputs for SubSystem: '<S2>/If Action Subsystem1' */
     break;
@@ -551,7 +551,7 @@ void FOC_Model_step(void)
      *  Constant: '<S11>/Constant1'
      *  SignalConversion generated from: '<S11>/iq_ref'
      */
-    rtDW.Merge1 = 0.3F;
+    rtDW.Merge1 = 0.6F;
 
     /* Merge: '<S2>/Merge2' incorporates:
      *  Constant: '<S11>/Constant2'
@@ -846,7 +846,7 @@ void FOC_Model_step(void)
    *  Constant: '<S2>/Constant2'
    *  DiscreteIntegrator: '<S2>/Discrete-Time Integrator1'
    */
-  rtDW.DiscreteTimeIntegrator_DSTATE += 0.002;
+  rtDW.DiscreteTimeIntegrator_DSTATE += 0.00030000000000000003;
   rtDW.DiscreteTimeIntegrator_PrevRese = (int8_T)rtb_AND3_j;
 
   /* End of Outputs for SubSystem: '<S1>/currloop' */
