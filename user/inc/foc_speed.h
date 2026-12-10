@@ -19,7 +19,7 @@
 /* 清模型状态机、积分器 */
 void foc_speed_init(void);
 
-/* 启动：模型内部 Align(0.3s) -> I/f(1.7s) -> 闭环 */
+/* 启动：模型内部 Align(0.5s) -> I/f(2.2s) -> 闭环 */
 void foc_speed_start(float target_rpm);
 
 /* 10kHz 调用一次：喂电流 -> 跑模型 -> 写三相 CCR */

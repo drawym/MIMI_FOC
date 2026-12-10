@@ -3,9 +3,9 @@
  *
  * Code generated for Simulink model 'FOC_Model'.
  *
- * Model version                  : 9.27
+ * Model version                  : 9.36
  * Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
- * C/C++ source code generated on : Thu Dec  3 22:46:32 2026
+ * C/C++ source code generated on : Fri Dec 11 00:03:11 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -270,7 +270,7 @@ void FOC_Model_step(void)
     } else if ((rtDW.SpeedReset != 0.0) || (rtDW.Integrator_PrevResetState != 0))
     {
       /* DiscreteIntegrator: '<S165>/Integrator' */
-      Integrator = 0.0F;                   /* was 0.2831F: empty-load handover bump */
+      Integrator = 0.0F;
     } else {
       /* DiscreteIntegrator: '<S165>/Integrator' */
       Integrator = (real32_T)(0.001 * (real_T)speedloop_ELAPS_T
@@ -439,7 +439,7 @@ void FOC_Model_step(void)
   } else {
     switch (rtDW.is_c3_FOC_Model) {
      case IN_AlignStage:
-      if (rtDW.temporalCounter_i1 >= 5000) {    /* Align 5000 x 100us = 0.5s; keep in sync with Chart after(5000,tick) */
+      if (rtDW.temporalCounter_i1 >= 5000) {
         rtDW.temporalCounter_i1 = 0U;
         rtDW.is_c3_FOC_Model = IN_RunStage;
       } else if (rtU.Motor_OnOff == 0.0F) {
@@ -463,7 +463,7 @@ void FOC_Model_step(void)
      case IN_RunStage:
       if (rtU.Motor_OnOff == 0.0F) {
         rtDW.is_c3_FOC_Model = IN_IDLE;
-      } else if (rtDW.temporalCounter_i1 >= 22000) { /* I/f 22000 x 100us = 2.2s; keep in sync with Chart after(22000,tick) */
+      } else if (rtDW.temporalCounter_i1 >= 22000) {
         rtDW.is_c3_FOC_Model = IN_RunStage1;
       } else {
         Motor_state = 3.0F;
@@ -538,7 +538,7 @@ void FOC_Model_step(void)
      *  Constant: '<S9>/Constant2'
      *  SignalConversion generated from: '<S9>/id_ref'
      */
-    rtDW.Merge2 = 0.5F;                    /* Align id_ref: was 1.0A, model now 0.5A rated */
+    rtDW.Merge2 = 0.5F;
 
     /* End of Outputs for SubSystem: '<S2>/If Action Subsystem1' */
     break;
@@ -868,14 +868,6 @@ void FOC_Model_step(void)
 void FOC_Model_initialize(void)
 {
   /* SystemInitialize for Atomic SubSystem: '<Root>/FOC_Model' */
-  /* SystemInitialize for FunctionCallGenerator: '<S1>/Function-Call Generator' incorporates:
-   *  SubSystem: '<S1>/speedloop'
-   */
-  /* InitializeConditions for DiscreteIntegrator: '<S165>/Integrator' */
-  rtDW.Integrator_DSTATE_h = 0.0F;         /* was 0.2831F */
-
-  /* End of SystemInitialize for FunctionCallGenerator: '<S1>/Function-Call Generator' */
-
   /* SystemInitialize for Atomic SubSystem: '<S1>/currloop' */
   /* InitializeConditions for DiscreteIntegrator: '<S2>/Discrete-Time Integrator1' */
   rtDW.DiscreteTimeIntegrator1_PrevRes = 2;
